@@ -1,0 +1,386 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidOptNum(data, key, minVal, maxVal) {
+      return !(key in data) || ((data[key] is int || data[key] is float) && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidDateStr(v) {
+      return v is string && v.size() == 10 && v.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptDateStr(data, key) {
+      return !(key in data) || data[key] == '' || isValidDateStr(data[key]);
+    }
+
+    function isValidOptYmStr(data, key) {
+      return !(key in data) || data[key] == '' || (data[key] is string && data[key].matches('^\\d{4}-\\d{2}$'));
+    }
+
+    function hasValidTimestamps(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidUpdateTimestamps() {
+      return incoming().createdAt == existing().createdAt &&
+             incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.pd is int && data.pd >= 1 && data.pd <= 31 &&
+             data.pctM is int && data.pctM >= 0 && data.pctM <= 100 &&
+             data.pctH is int && data.pctH >= 0 && data.pctH <= 100 &&
+             data.pctD is int && data.pctD >= 0 && data.pctD <= 100 &&
+             isValidOptDateStr(data, 'sejak') &&
+             isValidOptDateStr(data, 'bk') &&
+             data.keys().hasAll(['userId', 'pd', 'pctM', 'pctH', 'pctD', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'pd', 'pctM', 'pctH', 'pctD', 'sejak', 'bk', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidAccount(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.s0 is int && data.s0 >= -100000000000000 && data.s0 <= 100000000000000 &&
+             isValidOptInt(data, 'adj', -100000000000000, 100000000000000) &&
+             isValidOptInt(data, 'cekAt', 0, 9999999999999) &&
+             data.keys().hasAll(['userId', 'name', 's0', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'name', 's0', 'adj', 'cekAt', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidAdjustment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 128 &&
+             isValidDateStr(data.d) &&
+             isValidOptStr(data, 'h', 10) &&
+             data.a is int && data.a >= -100000000000000 && data.a <= 100000000000000 &&
+             data.keys().hasAll(['userId', 'accountId', 'd', 'a', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'accountId', 'd', 'h', 'a', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidDateStr(data.d) &&
+             isValidOptStr(data, 'h', 10) &&
+             data.t is string && data.t in ['in', 'out'] &&
+             data.c is string && data.c.size() >= 1 && data.c.size() <= 80 &&
+             data.a is int && data.a >= 0 && data.a <= 100000000000000 &&
+             isValidOptStr(data, 'n', 300) &&
+             isValidOptStr(data, 'via', 60) &&
+             isValidOptStr(data, 'ac', 128) &&
+             isValidOptStr(data, 'ob', 128) &&
+             isValidOptStr(data, 'sv', 128) &&
+             isValidOptStr(data, 'pi', 128) &&
+             isValidOptStr(data, 'pid', 128) &&
+             isValidOptStr(data, 'rc', 128) &&
+             isValidOptYmStr(data, 'ym') &&
+             data.keys().hasAll(['userId', 'd', 't', 'c', 'a', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'd', 'h', 't', 'c', 'a', 'n', 'via', 'ac', 'ob', 'sv', 'pi', 'pid', 'rc', 'ym', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidTransfer(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidDateStr(data.d) &&
+             isValidOptStr(data, 'h', 10) &&
+             data.from is string && data.from.size() >= 1 && data.from.size() <= 128 &&
+             data.to is string && data.to.size() >= 1 && data.to.size() <= 128 &&
+             data.from != data.to &&
+             data.a is int && data.a > 0 && data.a <= 100000000000000 &&
+             data.fee is int && data.fee >= 0 && data.fee <= 1000000000000 &&
+             data.keys().hasAll(['userId', 'd', 'from', 'to', 'a', 'fee', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'd', 'h', 'from', 'to', 'a', 'fee', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidLiability(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.k is string && data.k in ['tagihan', 'cicilan', 'hutang'] &&
+             data.n is string && data.n.size() >= 1 && data.n.size() <= 120 &&
+             data.a is int && data.a >= 0 && data.a <= 100000000000000 &&
+             data.day is int && data.day >= 1 && data.day <= 31 &&
+             isValidOptYmStr(data, 'start') &&
+             isValidOptInt(data, 'tenor', 0, 1200) &&
+             isValidOptInt(data, 'paidN', 0, 1200) &&
+             isValidOptInt(data, 'sisa', -100000000000000, 100000000000000) &&
+             isValidOptNum(data, 'rate', 0, 1000) &&
+             isValidOptStr(data, 'ac', 128) &&
+             isValidOptStr(data, 'via', 60) &&
+             isValidOptStr(data, 'note', 400) &&
+             data.keys().hasAll(['userId', 'k', 'n', 'a', 'day', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'k', 'n', 'a', 'day', 'start', 'tenor', 'paidN', 'sisa', 'rate', 'ac', 'via', 'note', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidLiabilityRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.obId is string && data.obId.size() >= 1 && data.obId.size() <= 128 &&
+             data.ym is string && data.ym.matches('^\\d{4}-\\d{2}$') &&
+             isValidOptStr(data, 'paidTxId', 128) &&
+             isValidOptInt(data, 'paidAmount', 0, 100000000000000) &&
+             isValidOptDateStr(data, 'due') &&
+             isValidOptInt(data, 'amt', 0, 100000000000000) &&
+             isValidOptStr(data, 'via', 60) &&
+             isValidOptStr(data, 'ac', 128) &&
+             isValidOptStr(data, 'note', 400) &&
+             data.keys().hasAll(['userId', 'obId', 'ym', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'obId', 'ym', 'paidTxId', 'paidAmount', 'due', 'amt', 'via', 'ac', 'note', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidSavingsGoal(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.n is string && data.n.size() >= 1 && data.n.size() <= 120 &&
+             data.target is int && data.target >= 0 && data.target <= 100000000000000 &&
+             data.s0 is int && data.s0 >= -100000000000000 && data.s0 <= 100000000000000 &&
+             isValidOptYmStr(data, 'dl') &&
+             isValidOptStr(data, 'ac', 128) &&
+             data.keys().hasAll(['userId', 'n', 'target', 's0', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'n', 'target', 's0', 'dl', 'ac', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidReceivable(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.n is string && data.n.size() >= 1 && data.n.size() <= 120 &&
+             data.total is int && data.total > 0 && data.total <= 100000000000000 &&
+             isValidDateStr(data.d) &&
+             isValidOptDateStr(data, 'due') &&
+             isValidOptInt(data, 'plan', 0, 100000000000000) &&
+             isValidOptStr(data, 'note', 400) &&
+             data.keys().hasAll(['userId', 'n', 'total', 'd', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'n', 'total', 'd', 'due', 'plan', 'note', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidReceivablePayment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.piId is string && data.piId.size() >= 1 && data.piId.size() <= 128 &&
+             isValidDateStr(data.d) &&
+             data.a is int && data.a > 0 && data.a <= 100000000000000 &&
+             data.txId is string && data.txId.size() >= 1 && data.txId.size() <= 128 &&
+             data.keys().hasAll(['userId', 'piId', 'd', 'a', 'txId', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'piId', 'd', 'a', 'txId', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidRecurringRule(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.t is string && data.t in ['in', 'out'] &&
+             data.n is string && data.n.size() >= 1 && data.n.size() <= 120 &&
+             data.a is int && data.a > 0 && data.a <= 100000000000000 &&
+             data.day is int && data.day >= 1 && data.day <= 31 &&
+             data.start is string && data.start.matches('^\\d{4}-\\d{2}$') &&
+             data.c is string && data.c.size() >= 1 && data.c.size() <= 80 &&
+             isValidOptStr(data, 'via', 60) &&
+             isValidOptStr(data, 'ac', 128) &&
+             (!('skipYms' in data) || (data.skipYms is list && data.skipYms.size() <= 120 && (data.skipYms.size() == 0 || data.skipYms[0] is string))) &&
+             data.keys().hasAll(['userId', 't', 'n', 'a', 'day', 'start', 'c', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 't', 'n', 'a', 'day', 'start', 'c', 'via', 'ac', 'skipYms', 'createdAt', 'updatedAt']);
+    }
+
+    function isValidBudget(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.limit is int && data.limit > 0 && data.limit <= 100000000000000 &&
+             data.keys().hasAll(['userId', 'category', 'limit', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'category', 'limit', 'createdAt', 'updatedAt']);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       hasValidTimestamps(incoming()) &&
+                       isValidUserSettings(incoming(), userId);
+      allow update: if isValidUserSettings(incoming(), userId) &&
+                       isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       hasValidUpdateTimestamps() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['pd', 'pctM', 'pctH', 'pctD', 'sejak', 'bk', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /accounts/{accountId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow create: if isOwner(userId) && isValidId(accountId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidAccount(incoming(), userId);
+        allow update: if isValidAccount(incoming(), userId) &&
+                         isOwner(userId) && isValidId(accountId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 's0', 'adj', 'cekAt', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      match /adjustments/{adjId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(adjId);
+        allow create: if isOwner(userId) && isValidId(adjId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidAdjustment(incoming(), userId);
+        allow update: if isValidAdjustment(incoming(), userId) &&
+                         isOwner(userId) && isValidId(adjId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'd', 'h', 'a', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(adjId);
+      }
+
+      match /transactions/{txId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow create: if isOwner(userId) && isValidId(txId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidTransaction(incoming(), userId);
+        allow update: if isValidTransaction(incoming(), userId) &&
+                         isOwner(userId) && isValidId(txId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['d', 'h', 't', 'c', 'a', 'n', 'via', 'ac', 'ob', 'sv', 'pi', 'pid', 'rc', 'ym', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(txId);
+      }
+
+      match /transfers/{trId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(trId);
+        allow create: if isOwner(userId) && isValidId(trId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidTransfer(incoming(), userId);
+        allow update: if isValidTransfer(incoming(), userId) &&
+                         isOwner(userId) && isValidId(trId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['d', 'h', 'from', 'to', 'a', 'fee', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(trId);
+      }
+
+      match /liabilities/{obId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(obId);
+        allow create: if isOwner(userId) && isValidId(obId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidLiability(incoming(), userId);
+        allow update: if isValidLiability(incoming(), userId) &&
+                         isOwner(userId) && isValidId(obId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['k', 'n', 'a', 'day', 'start', 'tenor', 'paidN', 'sisa', 'rate', 'ac', 'via', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(obId);
+      }
+
+      match /liabilityRecords/{recordId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow create: if isOwner(userId) && isValidId(recordId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidLiabilityRecord(incoming(), userId);
+        allow update: if isValidLiabilityRecord(incoming(), userId) &&
+                         isOwner(userId) && isValidId(recordId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['paidTxId', 'paidAmount', 'due', 'amt', 'via', 'ac', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(recordId);
+      }
+
+      match /savings/{svId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(svId);
+        allow create: if isOwner(userId) && isValidId(svId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidSavingsGoal(incoming(), userId);
+        allow update: if isValidSavingsGoal(incoming(), userId) &&
+                         isOwner(userId) && isValidId(svId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['n', 'target', 's0', 'dl', 'ac', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(svId);
+      }
+
+      match /receivables/{piId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(piId);
+        allow create: if isOwner(userId) && isValidId(piId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidReceivable(incoming(), userId);
+        allow update: if isValidReceivable(incoming(), userId) &&
+                         isOwner(userId) && isValidId(piId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['n', 'total', 'd', 'due', 'plan', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(piId);
+      }
+
+      match /receivablePayments/{payId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(payId);
+        allow create: if isOwner(userId) && isValidId(payId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidReceivablePayment(incoming(), userId);
+        allow update: if isValidReceivablePayment(incoming(), userId) &&
+                         isOwner(userId) && isValidId(payId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['d', 'a', 'txId', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(payId);
+      }
+
+      match /recurring/{rcId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(rcId);
+        allow create: if isOwner(userId) && isValidId(rcId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidRecurringRule(incoming(), userId);
+        allow update: if isValidRecurringRule(incoming(), userId) &&
+                         isOwner(userId) && isValidId(rcId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['t', 'n', 'a', 'day', 'start', 'c', 'via', 'ac', 'skipYms', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(rcId);
+      }
+
+      match /budgets/{budId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(budId);
+        allow create: if isOwner(userId) && isValidId(budId) &&
+                         hasValidTimestamps(incoming()) &&
+                         isValidBudget(incoming(), userId);
+        allow update: if isValidBudget(incoming(), userId) &&
+                         isOwner(userId) && isValidId(budId) &&
+                         incoming().userId == existing().userId &&
+                         hasValidUpdateTimestamps() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['category', 'limit', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(budId);
+      }
+    }
+  }
+}

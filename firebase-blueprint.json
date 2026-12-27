@@ -1,0 +1,267 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user cycle, allocation, cutoff, and backup metadata for Dompet Wangi.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "pd": { "type": "integer", "description": "Billing cycle start day (1-31)." },
+        "pctM": { "type": "integer", "description": "Daily allocation % for Food (0-100)." },
+        "pctH": { "type": "integer", "description": "Daily allocation % for Entertainment (0-100)." },
+        "pctD": { "type": "integer", "description": "Daily allocation % for Emergency Fund (0-100)." },
+        "sejak": { "type": "string", "description": "Optional YYYY-MM-DD cutoff date after clearing history." },
+        "bk": { "type": "string", "description": "Optional YYYY-MM-DD date of last JSON backup export." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "pd", "pctM", "pctH", "pctD", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Bank, cash, or e-wallet account.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "s0": { "type": "integer", "description": "Opening balance in Rupiah." },
+        "adj": { "type": "integer", "description": "Legacy undated adjustment in Rupiah." },
+        "cekAt": { "type": "integer", "description": "Last balance-check timestamp in epoch ms." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "s0", "createdAt", "updatedAt"]
+    },
+    "AccountAdjustment": {
+      "title": "AccountAdjustment",
+      "description": "Dated balance adjustment for an account.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "d": { "type": "string", "description": "YYYY-MM-DD" },
+        "h": { "type": "string", "description": "HH:mm" },
+        "a": { "type": "integer", "description": "Signed adjustment delta in Rupiah." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "accountId", "d", "a", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Income or expense transaction entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "d": { "type": "string", "description": "YYYY-MM-DD" },
+        "h": { "type": "string", "description": "HH:mm" },
+        "t": { "type": "string", "enum": ["in", "out"] },
+        "c": { "type": "string", "description": "Category name." },
+        "a": { "type": "integer", "description": "Amount in Rupiah." },
+        "n": { "type": "string", "description": "Optional note." },
+        "via": { "type": "string", "description": "Optional payment method." },
+        "ac": { "type": "string", "description": "Optional linked account ID." },
+        "ob": { "type": "string", "description": "Optional linked liability ID." },
+        "sv": { "type": "string", "description": "Optional linked savings goal ID." },
+        "pi": { "type": "string", "description": "Optional linked receivable ID." },
+        "pid": { "type": "string", "description": "Optional linked receivable payment ID." },
+        "rc": { "type": "string", "description": "Optional linked recurring rule ID." },
+        "ym": { "type": "string", "description": "Optional YYYY-MM for recurring or liability link." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "d", "t", "c", "a", "createdAt", "updatedAt"]
+    },
+    "Transfer": {
+      "title": "Transfer",
+      "description": "Transfer between two accounts with optional admin fee.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "d": { "type": "string" },
+        "h": { "type": "string" },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "a": { "type": "integer" },
+        "fee": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "d", "from", "to", "a", "fee", "createdAt", "updatedAt"]
+    },
+    "Liability": {
+      "title": "Liability",
+      "description": "Monthly bill, installment, or debt item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "k": { "type": "string", "enum": ["tagihan", "cicilan", "hutang"] },
+        "n": { "type": "string" },
+        "a": { "type": "integer" },
+        "day": { "type": "integer" },
+        "start": { "type": "string" },
+        "tenor": { "type": "integer" },
+        "paidN": { "type": "integer" },
+        "sisa": { "type": "integer" },
+        "rate": { "type": "number" },
+        "ac": { "type": "string" },
+        "via": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "k", "n", "a", "day", "createdAt", "updatedAt"]
+    },
+    "LiabilityRecord": {
+      "title": "LiabilityRecord",
+      "description": "Per-month payment and override record for a liability.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "obId": { "type": "string" },
+        "ym": { "type": "string" },
+        "paidTxId": { "type": "string" },
+        "paidAmount": { "type": "integer" },
+        "due": { "type": "string" },
+        "amt": { "type": "integer" },
+        "via": { "type": "string" },
+        "ac": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "obId", "ym", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Savings target or parked funds.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "n": { "type": "string" },
+        "target": { "type": "integer" },
+        "s0": { "type": "integer" },
+        "dl": { "type": "string" },
+        "ac": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "n", "target", "s0", "createdAt", "updatedAt"]
+    },
+    "Receivable": {
+      "title": "Receivable",
+      "description": "Money lent to someone else (IOU / Piutang).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "n": { "type": "string" },
+        "total": { "type": "integer" },
+        "d": { "type": "string" },
+        "due": { "type": "string" },
+        "plan": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "n", "total", "d", "createdAt", "updatedAt"]
+    },
+    "ReceivablePayment": {
+      "title": "ReceivablePayment",
+      "description": "Repayment entry collected for a receivable.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "piId": { "type": "string" },
+        "d": { "type": "string" },
+        "a": { "type": "integer" },
+        "txId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "piId", "d", "a", "txId", "createdAt", "updatedAt"]
+    },
+    "RecurringRule": {
+      "title": "RecurringRule",
+      "description": "Monthly recurring transaction rule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "t": { "type": "string", "enum": ["in", "out"] },
+        "n": { "type": "string" },
+        "a": { "type": "integer" },
+        "day": { "type": "integer" },
+        "start": { "type": "string" },
+        "c": { "type": "string" },
+        "via": { "type": "string" },
+        "ac": { "type": "string" },
+        "skipYms": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "t", "n", "a", "day", "start", "c", "createdAt", "updatedAt"]
+    },
+    "CategoryBudget": {
+      "title": "CategoryBudget",
+      "description": "Monthly budget cap for a spending category.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "limit": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "limit", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user settings document."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "User bank/cash/e-wallet accounts."
+    },
+    "/users/{userId}/adjustments/{adjId}": {
+      "schema": { "$ref": "#/entities/AccountAdjustment" },
+      "description": "Dated balance adjustments."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User transactions."
+    },
+    "/users/{userId}/transfers/{trId}": {
+      "schema": { "$ref": "#/entities/Transfer" },
+      "description": "Transfers between accounts."
+    },
+    "/users/{userId}/liabilities/{obId}": {
+      "schema": { "$ref": "#/entities/Liability" },
+      "description": "Monthly bills, installments, and debts."
+    },
+    "/users/{userId}/liabilityRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/LiabilityRecord" },
+      "description": "Per-month liability overrides and payments."
+    },
+    "/users/{userId}/savings/{svId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Savings goals and parked funds."
+    },
+    "/users/{userId}/receivables/{piId}": {
+      "schema": { "$ref": "#/entities/Receivable" },
+      "description": "Money lent (IOUs)."
+    },
+    "/users/{userId}/receivablePayments/{payId}": {
+      "schema": { "$ref": "#/entities/ReceivablePayment" },
+      "description": "Receivable repayment history."
+    },
+    "/users/{userId}/recurring/{rcId}": {
+      "schema": { "$ref": "#/entities/RecurringRule" },
+      "description": "Recurring monthly transactions."
+    },
+    "/users/{userId}/budgets/{budId}": {
+      "schema": { "$ref": "#/entities/CategoryBudget" },
+      "description": "Monthly spending budgets per category."
+    }
+  }
+}

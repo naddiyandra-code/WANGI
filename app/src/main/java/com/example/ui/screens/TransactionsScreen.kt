@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,13 +31,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -52,17 +62,22 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.data.FinanceCalculator
 import com.example.data.FinanceData
+import com.example.data.ReceiptScanner
 import com.example.data.RecurringRule
 import com.example.data.TransactionItem
+import kotlinx.coroutines.launch
 import com.example.data.WangiDefaults
 import com.example.data.WangiStrings
 import com.example.ui.TxFilter
@@ -485,6 +500,8 @@ fun TransactionFormSheet(
     onSave: (String?, String, String, String, String, Long, String, String, String) -> Unit,
 ) {
     val colors = WangiTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var type by remember(existing) { mutableStateOf(existing?.t ?: "out") }
     var date by remember(existing) { mutableStateOf(existing?.d ?: FinanceCalculator.todayStr()) }
@@ -496,6 +513,102 @@ fun TransactionFormSheet(
     var via by remember(existing) { mutableStateOf(existing?.via.orEmpty()) }
     var accountId by remember(existing, data.accounts) {
         mutableStateOf(existing?.ac ?: data.accounts.firstOrNull()?.id.orEmpty())
+    }
+
+    var isScanning by remember { mutableStateOf(false) }
+    var scanStatus by remember { mutableStateOf<String?>(null) }
+    var scanIsError by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    fun handleReceiptUri(uri: Uri) {
+        isScanning = true
+        scanStatus = null
+        scanIsError = false
+        scope.launch {
+            val result = ReceiptScanner.scanReceiptUri(context, uri)
+            isScanning = false
+            result.onSuccess { parsed ->
+                val detectedParts = mutableListOf<String>()
+                if (parsed.amount != null && parsed.amount > 0L) {
+                    type = "out"
+                    amount = FinanceCalculator.formatInputThousands(parsed.amount.toString())
+                    detectedParts += FinanceCalculator.formatRupiah(parsed.amount)
+                }
+                if (!parsed.date.isNullOrBlank()) {
+                    date = parsed.date
+                    detectedParts += parsed.date
+                }
+                if (!parsed.time.isNullOrBlank()) {
+                    time = parsed.time
+                }
+                if (!parsed.merchant.isNullOrBlank()) {
+                    note = parsed.merchant
+                    detectedParts += parsed.merchant
+                }
+                if (!parsed.category.isNullOrBlank()) {
+                    category = parsed.category
+                }
+                if (!parsed.via.isNullOrBlank()) {
+                    via = parsed.via
+                }
+                if (detectedParts.isNotEmpty()) {
+                    scanIsError = false
+                    scanStatus = s.t(
+                        "Struk kebaca: ${detectedParts.joinToString(" • ")}. Cek ulang sebelum simpan ya!",
+                        "Detected: ${detectedParts.joinToString(" • ")}. Review before saving!",
+                    )
+                } else {
+                    scanIsError = true
+                    scanStatus = s.t(
+                        "Teks struk kurang jelas nih. Coba foto lebih dekat & terang ya.",
+                        "Couldn't clearly read the receipt. Try a closer, brighter photo.",
+                    )
+                }
+            }.onFailure {
+                scanIsError = true
+                scanStatus = s.t(
+                    "Gagal baca foto struk. Coba ulangi atau pilih foto lain ya.",
+                    "Failed to scan the receipt image. Try again or pick another photo.",
+                )
+            }
+        }
+    }
+
+    val galleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) handleReceiptUri(uri)
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            handleReceiptUri(uri)
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            runCatching { ReceiptScanner.createCameraOutputUri(context) }
+                .onSuccess { uri ->
+                    pendingCameraUri = uri
+                    cameraLauncher.launch(uri)
+                }
+                .onFailure {
+                    scanIsError = true
+                    scanStatus = s.t("Gagal membuka kamera.", "Could not open camera.")
+                }
+        } else {
+            scanIsError = true
+            scanStatus = s.t(
+                "Izin kamera belum diberikan — kamu masih bisa pilih dari Galeri.",
+                "Camera permission denied — you can still pick from Gallery.",
+            )
+        }
     }
 
     val catOptions = remember(data) {
@@ -519,6 +632,127 @@ fun TransactionFormSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.text,
             )
+
+            // Offline Receipt Scanner Card (ML Kit on-device OCR)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceAlt,
+                border = BorderStroke(1.dp, colors.border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DocumentScanner,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = s.t("Scan Struk (Offline)", "Scan Receipt (Offline)"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.text,
+                            )
+                            Text(
+                                text = s.t(
+                                    "Auto-isi nominal, tanggal, toko & kategori langsung di HP",
+                                    "Auto-fill amount, date, store & category on-device",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    runCatching { ReceiptScanner.createCameraOutputUri(context) }
+                                        .onSuccess { uri ->
+                                            pendingCameraUri = uri
+                                            cameraLauncher.launch(uri)
+                                        }
+                                        .onFailure {
+                                            scanIsError = true
+                                            scanStatus = s.t("Gagal membuka kamera.", "Could not open camera.")
+                                        }
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            enabled = !isScanning,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("scan_receipt_camera_button"),
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.t("Kamera", "Camera"))
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                galleryPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                            enabled = !isScanning,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("scan_receipt_gallery_button"),
+                        ) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.t("Galeri", "Gallery"))
+                        }
+                    }
+
+                    if (isScanning) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent,
+                            )
+                            Text(
+                                text = s.t("Lagi baca struk...", "Reading receipt..."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                            )
+                        }
+                    } else if (!scanStatus.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (scanIsError) colors.expenseContainer else colors.incomeContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = scanStatus.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (scanIsError) colors.expense else colors.income,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = type == "out",

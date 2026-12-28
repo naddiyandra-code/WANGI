@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,10 @@ class MainActivity : FragmentActivity() {
             var lastStopElapsedMs by remember { mutableLongStateOf(0L) }
             var autoLogoutNotice by remember { mutableStateOf<String?>(null) }
 
+            val latestPrefs by rememberUpdatedState(prefsState)
+            val latestUser by rememberUpdatedState(currentUser)
+            val latestUnlocked by rememberUpdatedState(isSessionUnlocked)
+
             fun checkAndHandleAutoLogout(
                 user: FirebaseUser?,
                 autoLogoutMinutes: Int,
@@ -139,42 +144,39 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Persist timestamp on ON_STOP so auto-logout works even after process kill / reboot.
-            DisposableEffect(
-                lifecycleOwner,
-                prefsState?.biometricEnabled,
-                prefsState?.autoLogoutMinutes,
-                prefsState?.lastActiveAtMs,
-                prefsState?.lang,
-                currentUser?.uid,
-            ) {
+            // Register lifecycle observer ONCE using rememberUpdatedState so updating lastActiveAtMs
+            // never re-registers the observer (which previously replayed ON_START and caused a biometric loop).
+            DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_STOP -> {
                             lastStopElapsedMs = SystemClock.elapsedRealtime()
-                            if (currentUser != null) {
+                            if (latestUser != null && latestUnlocked) {
                                 val now = System.currentTimeMillis()
                                 scope.launch { userPrefs.setLastActiveAtMs(now) }
                             }
                         }
                         Lifecycle.Event.ON_START -> {
-                            val loaded = prefsState ?: return@LifecycleEventObserver
+                            val loaded = latestPrefs ?: return@LifecycleEventObserver
+                            val stoppedAt = lastStopElapsedMs
+                            lastStopElapsedMs = 0L
+                            if (stoppedAt == 0L) return@LifecycleEventObserver
+
+                            val user = latestUser ?: return@LifecycleEventObserver
                             val expired = checkAndHandleAutoLogout(
-                                user = currentUser,
+                                user = user,
                                 autoLogoutMinutes = loaded.autoLogoutMinutes,
                                 lastActiveAtMs = loaded.lastActiveAtMs,
                                 lang = loaded.lang,
                             )
-                            if (!expired && currentUser != null) {
-                                val awayMs = if (lastStopElapsedMs > 0L) {
-                                    SystemClock.elapsedRealtime() - lastStopElapsedMs
-                                } else {
-                                    0L
-                                }
-                                if (loaded.biometricEnabled && awayMs >= RELOCK_AFTER_BG_MS) {
+                            if (!expired) {
+                                val awayMs = SystemClock.elapsedRealtime() - stoppedAt
+                                if (loaded.biometricEnabled && latestUnlocked && awayMs >= RELOCK_AFTER_BG_MS) {
                                     isSessionUnlocked = false
                                 }
-                                scope.launch { userPrefs.setLastActiveAtMs(System.currentTimeMillis()) }
+                                if (latestUnlocked) {
+                                    scope.launch { userPrefs.setLastActiveAtMs(System.currentTimeMillis()) }
+                                }
                             }
                         }
                         else -> Unit
@@ -216,6 +218,7 @@ class MainActivity : FragmentActivity() {
                                 onAuthSuccess = {
                                     currentUser = Firebase.auth.currentUser
                                     autoLogoutNotice = null
+                                    lastStopElapsedMs = 0L
                                     isSessionUnlocked = true
                                     sessionInitDone = true
                                     scope.launch { userPrefs.setLastActiveAtMs(System.currentTimeMillis()) }
@@ -228,11 +231,13 @@ class MainActivity : FragmentActivity() {
                                 userEmail = user.email.orEmpty(),
                                 lang = prefs.lang,
                                 onUnlocked = {
+                                    lastStopElapsedMs = 0L
                                     isSessionUnlocked = true
                                     scope.launch { userPrefs.setLastActiveAtMs(System.currentTimeMillis()) }
                                 },
                                 onSwitchAccount = {
                                     autoLogoutNotice = null
+                                    lastStopElapsedMs = 0L
                                     scope.launch {
                                         userPrefs.setBiometricEnabled(false)
                                         userPrefs.setLastActiveAtMs(0L)
@@ -270,6 +275,7 @@ class MainActivity : FragmentActivity() {
                                         scope.launch { userPrefs.cycleTheme(prefs.themeMode) }
                                     },
                                     onSetBiometricEnabled = { enabled ->
+                                        lastStopElapsedMs = 0L
                                         isSessionUnlocked = true
                                         scope.launch { userPrefs.setBiometricEnabled(enabled) }
                                     },
@@ -281,6 +287,7 @@ class MainActivity : FragmentActivity() {
                                     },
                                     onSignOut = {
                                         autoLogoutNotice = null
+                                        lastStopElapsedMs = 0L
                                         scope.launch {
                                             userPrefs.setBiometricEnabled(false)
                                             userPrefs.setLastActiveAtMs(0L)

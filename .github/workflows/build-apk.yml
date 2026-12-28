@@ -78,15 +78,19 @@ jobs:
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
+          KS_SOURCE="existing debug.keystore"
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
+              KS_SOURCE="debug.keystore.base64"
               echo "Restoring debug.keystore from debug.keystore.base64"
               tr -d ' \r\n' < debug.keystore.base64 | base64 -d > debug.keystore
             elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              KS_SOURCE="GitHub Secret DEBUG_KEYSTORE_BASE64"
               echo "Restoring debug.keystore from GitHub Secret DEBUG_KEYSTORE_BASE64"
               printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > debug.keystore
             else
-              echo "debug.keystore.base64 not found, generating temporary debug keystore"
+              KS_SOURCE="TEMPORARY KEYSTORE (SHA-1 tidak cocok untuk Google Sign-In!)"
+              echo "WARNING: debug.keystore.base64 & secret DEBUG_KEYSTORE_BASE64 not found, generating temporary debug keystore"
               keytool -genkey -v \
                 -keystore debug.keystore \
                 -storepass android \
@@ -99,6 +103,20 @@ jobs:
             fi
           fi
           ls -lh debug.keystore
+          SHA1="$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//')"
+          SHA1_CLEAN="$(printf '%s' "$SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          echo "Keystore source: $KS_SOURCE"
+          echo "Keystore SHA-1: $SHA1"
+          {
+            echo "### Info Keystore APK"
+            echo "- Sumber: \`$KS_SOURCE\`"
+            echo "- SHA-1: \`$SHA1\`"
+            if [ -f app/google-services.json ] && ! grep -qi "$SHA1_CLEAN" app/google-services.json; then
+              echo "- **Peringatan:** SHA-1 ini belum terdaftar di \`app/google-services.json\`. Login Google akan gagal sampai Anda menambahkan \`DEBUG_KEYSTORE_BASE64\` atau mendaftarkan SHA-1 ini di Firebase Console."
+            else
+              echo "- Status SHA-1: Cocok dengan \`app/google-services.json\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build Debug APK
         run: |

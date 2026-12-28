@@ -133,6 +133,9 @@ fun MainShell(
     onToggleLang: () -> Unit,
     onToggleHideBalance: () -> Unit,
     onCycleTheme: () -> Unit,
+    onSetBiometricEnabled: (Boolean) -> Unit,
+    onSetAutoLogoutMinutes: (Int) -> Unit,
+    onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -333,9 +336,16 @@ fun MainShell(
                                     obFilter = obFilter,
                                     prefillInstallment = prefillInstallment,
                                     hideBalance = prefs.hideBalance,
+                                    biometricEnabled = prefs.biometricEnabled,
+                                    autoLogoutMinutes = prefs.autoLogoutMinutes,
                                     s = s,
                                     vm = vm,
-                                    onSignOut = { signOutUser(credentialManager, scope) },
+                                    onSetBiometricEnabled = onSetBiometricEnabled,
+                                    onSetAutoLogoutMinutes = onSetAutoLogoutMinutes,
+                                    onSignOut = {
+                                        onSignOut()
+                                        signOutUser(credentialManager, scope)
+                                    },
                                     onScrollChanged = { isScrolling = it },
                                 )
                             }
@@ -541,8 +551,12 @@ private fun MainTabContent(
     obFilter: LiabilityFilter,
     prefillInstallment: Pair<Long, Int>?,
     hideBalance: Boolean,
+    biometricEnabled: Boolean,
+    autoLogoutMinutes: Int,
     s: WangiStrings,
     vm: WangiViewModel,
+    onSetBiometricEnabled: (Boolean) -> Unit,
+    onSetAutoLogoutMinutes: (Int) -> Unit,
     onSignOut: () -> Unit,
     onScrollChanged: (Boolean) -> Unit,
 ) {
@@ -655,8 +669,12 @@ private fun MainTabContent(
             userEmail = userEmail,
             from = from,
             to = to,
+            biometricEnabled = biometricEnabled,
+            autoLogoutMinutes = autoLogoutMinutes,
             s = s,
             onBack = vm::goBackFromSecondary,
+            onSetBiometricEnabled = onSetBiometricEnabled,
+            onSetAutoLogoutMinutes = onSetAutoLogoutMinutes,
             onBackupExported = vm::markBackupExported,
             onRestoreSnapshot = { vm.restoreSnapshot(data, it) },
             onDeletePeriodHistory = { vm.deletePeriodHistory(data) },

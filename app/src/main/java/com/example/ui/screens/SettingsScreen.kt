@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,18 +27,22 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,21 +60,30 @@ import com.example.data.ExportUtils
 import com.example.data.FinanceCalculator
 import com.example.data.FinanceData
 import com.example.data.WangiStrings
+import com.example.ui.BiometricStatus
+import com.example.ui.checkBiometricStatus
 import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.StatusTag
 import com.example.ui.components.WangiCard
 import com.example.ui.components.wangiFieldColors
+import com.example.ui.findFragmentActivity
+import com.example.ui.showBiometricPrompt
 import com.example.ui.theme.WangiTheme
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     data: FinanceData,
     userEmail: String,
     from: String,
     to: String,
+    biometricEnabled: Boolean,
+    autoLogoutMinutes: Int,
     s: WangiStrings,
     onBack: () -> Unit,
+    onSetBiometricEnabled: (Boolean) -> Unit,
+    onSetAutoLogoutMinutes: (Int) -> Unit,
     onBackupExported: () -> Unit,
     onRestoreSnapshot: (FinanceData) -> Unit,
     onDeletePeriodHistory: () -> Unit,
@@ -194,6 +209,168 @@ fun SettingsScreen(
                 KeyValueRow(s.t("Akun Google", "Google Account"), userEmail.ifBlank { s.t("Nyambung", "Connected") })
                 if (data.settings.bk.isNotBlank()) {
                     KeyValueRow(s.t("Backup JSON terakhir", "Last JSON backup"), FinanceCalculator.formatDateShort(data.settings.bk, s.lang))
+                }
+            }
+        }
+
+        // Security / Biometric Lock Card
+        item(key = "biometric_security") {
+            WangiCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = colors.accent)
+                        Column {
+                            Text(
+                                text = s.t("Kunci Biometrik", "Biometric Lock"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                            )
+                            Text(
+                                text = s.t(
+                                    "Tetap login Google, buka app pakai sidik jari, wajah, atau PIN HP.",
+                                    "Stay signed in and unlock with fingerprint, face, or device PIN.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = biometricEnabled,
+                        onCheckedChange = { wantEnable ->
+                            val activity = context.findFragmentActivity()
+                            if (activity == null) {
+                                onShowMessage(s.t("Belum bisa aktifkan biometrik sekarang.", "Couldn't open biometric prompt."))
+                                return@Switch
+                            }
+                            when (checkBiometricStatus(activity)) {
+                                BiometricStatus.AVAILABLE -> {
+                                    showBiometricPrompt(
+                                        activity = activity,
+                                        title = if (wantEnable) {
+                                            s.t("Aktifkan Kunci Biometrik", "Enable Biometric Lock")
+                                        } else {
+                                            s.t("Matikan Kunci Biometrik", "Disable Biometric Lock")
+                                        },
+                                        subtitle = s.t(
+                                            "Konfirmasi dulu pakai sidik jari, wajah, atau kunci layar HP",
+                                            "Confirm with fingerprint, face unlock, or screen lock",
+                                        ),
+                                        cancelText = s.t("Batal", "Cancel"),
+                                        onSuccess = {
+                                            onSetBiometricEnabled(wantEnable)
+                                            onShowMessage(
+                                                if (wantEnable) {
+                                                    s.t("Kunci biometrik aktif! Sesi Google tetap tersimpan.", "Biometric lock enabled!")
+                                                } else {
+                                                    s.t("Kunci biometrik dimatikan.", "Biometric lock turned off.")
+                                                },
+                                            )
+                                        },
+                                        onError = { msg -> onShowMessage(msg) },
+                                    )
+                                }
+                                BiometricStatus.NONE_ENROLLED -> {
+                                    onShowMessage(
+                                        s.t(
+                                            "Daftarkan sidik jari, wajah, atau PIN layar dulu di Pengaturan HP ya.",
+                                            "Set up fingerprint, face unlock, or screen lock in phone Settings first.",
+                                        ),
+                                    )
+                                }
+                                BiometricStatus.UNAVAILABLE -> {
+                                    onShowMessage(
+                                        s.t(
+                                            "HP ini belum mendukung buka kunci biometrik.",
+                                            "Biometric unlock isn't available on this device.",
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("biometric_lock_switch"),
+                    )
+                }
+
+                HorizontalDivider(color = colors.border)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = colors.accent)
+                    Column {
+                        Text(
+                            text = s.t("Auto Logout", "Auto Logout"),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                        )
+                        val desc = when (autoLogoutMinutes) {
+                            0 -> s.t(
+                                "Dimatikan — akun tetap login sampai kamu logout manual.",
+                                "Off — stay signed in until you sign out manually.",
+                            )
+                            30 -> s.t(
+                                "Otomatis logout kalau tidak dibuka selama 30 menit.",
+                                "Auto sign out after 30 minutes away.",
+                            )
+                            60 -> s.t(
+                                "Otomatis logout kalau tidak dibuka selama 1 jam.",
+                                "Auto sign out after 1 hour away.",
+                            )
+                            1440 -> s.t(
+                                "Otomatis logout kalau tidak dibuka selama 24 jam.",
+                                "Auto sign out after 24 hours away.",
+                            )
+                            else -> s.t(
+                                "Otomatis logout kalau tidak dibuka selama 2 jam.",
+                                "Auto sign out after 2 hours away.",
+                            )
+                        }
+                        Text(
+                            text = desc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                        )
+                    }
+                }
+
+                val logoutOptions = listOf(
+                    30 to s.t("30 mnt", "30m"),
+                    60 to s.t("1 jam", "1h"),
+                    120 to s.t("2 jam", "2h"),
+                    1440 to s.t("24 jam", "24h"),
+                    0 to s.t("Mati", "Off"),
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    logoutOptions.forEach { (minutes, label) ->
+                        FilterChip(
+                            selected = autoLogoutMinutes == minutes,
+                            onClick = {
+                                onSetAutoLogoutMinutes(minutes)
+                                val msg = if (minutes == 0) {
+                                    s.t("Auto logout dimatikan.", "Auto logout turned off.")
+                                } else {
+                                    s.t("Auto logout diatur ke $label.", "Auto logout set to $label.")
+                                }
+                                onShowMessage(msg)
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("auto_logout_chip_$minutes"),
+                        )
+                    }
                 }
             }
         }

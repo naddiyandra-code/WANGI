@@ -19,18 +19,34 @@ data class UiPrefs(
     val themeMode: ThemeMode = ThemeMode.AUTO,
     val lang: AppLang = AppLang.ID,
     val hideBalance: Boolean = false,
+    val biometricEnabled: Boolean = false,
+    val autoLogoutMinutes: Int = 120,
+    val lastActiveAtMs: Long = 0L,
 )
 
 class UserPreferences(private val context: Context) {
     private val keyTheme = stringPreferencesKey("theme_mode")
     private val keyLang = stringPreferencesKey("app_lang")
     private val keyHide = booleanPreferencesKey("hide_balance")
+    private val keyBiometric = booleanPreferencesKey("biometric_lock_enabled")
+    private val keyAutoLogoutMin = androidx.datastore.preferences.core.intPreferencesKey("auto_logout_minutes")
+    private val keyLastActiveMs = androidx.datastore.preferences.core.longPreferencesKey("last_active_at_ms")
 
     val prefsFlow: Flow<UiPrefs> = context.applicationContext.wangiPrefsDataStore.data.map { prefs ->
         val theme = ThemeMode.entries.firstOrNull { it.name == prefs[keyTheme] } ?: ThemeMode.AUTO
         val lang = AppLang.entries.firstOrNull { it.name == prefs[keyLang] } ?: AppLang.ID
         val hide = prefs[keyHide] ?: false
-        UiPrefs(themeMode = theme, lang = lang, hideBalance = hide)
+        val biometric = prefs[keyBiometric] ?: false
+        val autoLogoutMin = prefs[keyAutoLogoutMin] ?: 120
+        val lastActiveMs = prefs[keyLastActiveMs] ?: 0L
+        UiPrefs(
+            themeMode = theme,
+            lang = lang,
+            hideBalance = hide,
+            biometricEnabled = biometric,
+            autoLogoutMinutes = autoLogoutMin,
+            lastActiveAtMs = lastActiveMs,
+        )
     }
 
     suspend fun cycleTheme(current: ThemeMode) {
@@ -48,5 +64,17 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setHideBalance(hide: Boolean) {
         context.applicationContext.wangiPrefsDataStore.edit { it[keyHide] = hide }
+    }
+
+    suspend fun setBiometricEnabled(enabled: Boolean) {
+        context.applicationContext.wangiPrefsDataStore.edit { it[keyBiometric] = enabled }
+    }
+
+    suspend fun setAutoLogoutMinutes(minutes: Int) {
+        context.applicationContext.wangiPrefsDataStore.edit { it[keyAutoLogoutMin] = minutes }
+    }
+
+    suspend fun setLastActiveAtMs(timestampMs: Long) {
+        context.applicationContext.wangiPrefsDataStore.edit { it[keyLastActiveMs] = timestampMs }
     }
 }

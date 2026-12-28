@@ -200,6 +200,7 @@ fun signOutUser(
 @Composable
 fun AuthScreen(
     lang: AppLang,
+    infoMsg: String? = null,
     onToggleLang: () -> Unit,
     onAuthSuccess: () -> Unit,
 ) {
@@ -212,14 +213,16 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope,
-        )
+    LaunchedEffect(infoMsg) {
+        if (infoMsg.isNullOrBlank()) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = onAuthSuccess,
+                onUnauthenticated = {},
+                scope = scope,
+            )
+        }
     }
 
     Box(
@@ -335,6 +338,23 @@ fun AuthScreen(
                             label = s.t("Privasi Aman", "Just Yours"),
                             modifier = Modifier.weight(1f),
                         )
+                    }
+
+                    if (!infoMsg.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.surfaceAlt,
+                            border = BorderStroke(1.dp, colors.border),
+                        ) {
+                            Text(
+                                text = infoMsg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.text,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            )
+                        }
                     }
 
                     if (!errorMsg.isNullOrBlank()) {

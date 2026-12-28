@@ -68,20 +68,32 @@ jobs:
           fi
           ls -lh debug.keystore
 
-      - name: Check project files
-        run: |
-          ls -la
-          ls -la app/
-          ls -la gradle/wrapper/ || true
-
       - name: Build Debug APK
         run: |
+          set +e
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace -Pandroid.builder.sdkDownload=true
+            ./gradlew :app:assembleDebug --no-daemon -Pandroid.builder.sdkDownload=true 2>&1 | tee build.log
+            STATUS=${PIPESTATUS[0]}
           else
             echo "Wrapper jar not present, using Gradle 9.3.1 from setup-gradle"
-            gradle :app:assembleDebug --no-daemon --stacktrace -Pandroid.builder.sdkDownload=true
+            gradle :app:assembleDebug --no-daemon -Pandroid.builder.sdkDownload=true 2>&1 | tee build.log
+            STATUS=${PIPESTATUS[0]}
+          fi
+          set -e
+
+          if [ "$STATUS" -ne 0 ]; then
+            SUMMARY="$(grep -A 25 -E "FAILURE:|What went wrong:|ERROR:|e: file://" build.log | head -n 60 || tail -n 50 build.log)"
+            {
+              echo "### Build APK Gagal — Detail Error"
+              echo '```text'
+              echo "$SUMMARY"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "================ RINGKASAN ERROR ================"
+            echo "$SUMMARY"
+            echo "================================================="
+            exit "$STATUS"
           fi
 
       - name: Upload APK artifact

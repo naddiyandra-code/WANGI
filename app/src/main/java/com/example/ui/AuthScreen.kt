@@ -285,7 +285,7 @@ fun AuthScreen(
             }
             AsyncImage(
                 model = R.drawable.img_wangi_welcome_1798389935677,
-                contentDescription = s.t("Ilustrasi Dompet Wangi", "Dompet Wangi illustration"),
+                contentDescription = s.t("Ilustrasi WangI", "WangI illustration"),
                 placeholder = previewPainter,
                 error = previewPainter,
                 modifier = Modifier

@@ -450,8 +450,8 @@ fun LegalDocScreen(
     val sections = if (isPrivacy) {
         listOf(
             s.t("Ringkasan", "Overview") to s.t(
-                "Dompet Wangi adalah aplikasi pengelola keuangan pribadi. Semua data kamu (dompet, transaksi, tagihan/cicilan, tabungan, piutang, dan pengaturan) disimpan aman di akun Google kamu lewat Firebase Cloud Firestore.",
-                "Dompet Wangi is a personal finance app. Your financial records are safely stored under your authenticated Google account using Firebase Cloud Firestore.",
+                "WangI adalah aplikasi pengelola keuangan pribadi. Semua data kamu (dompet, transaksi, tagihan/cicilan, tabungan, piutang, dan pengaturan) disimpan aman di akun Google kamu lewat Firebase Cloud Firestore.",
+                "WangI is a personal finance app. Your financial records are safely stored under your authenticated Google account using Firebase Cloud Firestore.",
             ),
             s.t("Data yang Kami Pakai", "Data We Use") to s.t(
                 "Pas kamu login pakai Google, kami cuma pakai identitas akun (UID dan email) biar data pribadimu kepisah dan ke-sync rapi. Gak ada pengguna lain yang bisa ngintip data kamu.",
@@ -469,8 +469,8 @@ fun LegalDocScreen(
     } else {
         listOf(
             s.t("Tentang Layanan", "About the Service") to s.t(
-                "Dompet Wangi bantu kamu nyatet dan mantau arus kas pribadi, tagihan, cicilan, utang, tabungan, sampai piutang sebagai alat bantu pencatatan harian.",
-                "Dompet Wangi helps track personal cash flow, bills, installments, debt, savings, and receivables as a personal bookkeeping tool.",
+                "WangI bantu kamu nyatet dan mantau arus kas pribadi, tagihan, cicilan, utang, tabungan, sampai piutang sebagai alat bantu pencatatan harian.",
+                "WangI helps track personal cash flow, bills, installments, debt, savings, and receivables as a personal bookkeeping tool.",
             ),
             s.t("Tanggung Jawab Pengguna", "User Responsibility") to s.t(
                 "Semua angka dan simulasi (termasuk kalkulator cicilan & strategi pelunasan utang) sifatnya informatif ya. Pastikan tetap cek ulang ke pihak keuangan terkait sebelum ambil keputusan besar.",
